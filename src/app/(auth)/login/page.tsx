@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { signIn } from 'next-auth/react';
+import { signIn, getSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { Lock, Mail, ShieldAlert, Sparkles, Building2 } from 'lucide-react';
 
@@ -28,7 +28,13 @@ export default function LoginPage() {
     if (res?.error) {
       setError('Invalid email or password credentials');
     } else {
-      router.push('/dashboard');
+      const session = await getSession();
+      const user = session?.user as any;
+      if (user?.globalRole === 'MASTER_ADMIN') {
+        router.push('/admin');
+      } else {
+        router.push('/dashboard');
+      }
       router.refresh();
     }
   };
@@ -46,7 +52,7 @@ export default function LoginPage() {
           <span>BOOK MOAR</span>
         </div>
         <h2 className="text-xl font-medium text-slate-300">Multi-Tenant CRM & Automation Engine</h2>
-        <p className="text-xs text-slate-400 mt-1">Phase 1 Core Architecture & Modular Feature System</p>
+        <p className="text-xs text-slate-400 mt-1">Platform Admin Directory & Client CRM Workspace</p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
@@ -118,7 +124,7 @@ export default function LoginPage() {
               >
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Master Admin</span>
+                  <span>Master Admin (Lands on Platform Directory)</span>
                 </div>
                 <span className="text-slate-500 text-[10px]">admin@bookmoar.com</span>
               </button>

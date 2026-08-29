@@ -1,119 +1,144 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { Zap, Plus, Play, Pause, Eye, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Zap, Plus, Play, Sparkles, ArrowRight, BookOpen, Layers, CheckCircle2 } from 'lucide-react';
 
 export default function AutomationsPage() {
-  const [workflows, setWorkflows] = useState([
-    {
-      id: 'w1',
-      name: 'Appointment Confirmation & Reminder Automation',
-      description: 'Sends SMS confirmation immediately and a 24h SMS reminder prior to service',
-      trigger: 'appointment_created',
-      enabled: true,
-      executions: 14,
-      lastRun: '2026-08-28 14:32',
-      stepsCount: 3,
-    },
-    {
-      id: 'w2',
-      name: 'Missed Call Instant Text-Back',
-      description: 'Sends automated SMS response when a customer call goes to voicemail',
-      trigger: 'missed_call',
-      enabled: false,
-      executions: 0,
-      lastRun: 'Never',
-      stepsCount: 2,
-    },
-  ]);
+  const [activeTab, setActiveTab] = useState<'workflows' | 'recipes'>('recipes');
 
-  const toggleWorkflow = (id: string) => {
-    setWorkflows((prev) =>
-      prev.map((w) => (w.id === id ? { ...w, enabled: !w.enabled } : w))
-    );
-  };
+  const recipes = [
+    {
+      id: 'r-1',
+      title: 'Start from scratch',
+      description: 'Start from scratch with a fresh, clean slate for your automation and add your own triggers and actions.',
+      cta: 'Continue →',
+      primary: true,
+    },
+    {
+      id: 'r-2',
+      title: 'Recipe - Appointment Confirmation + Reminder',
+      description: 'Automatically send immediate confirmation and scheduled appointment follow-up reminders to customers.',
+      cta: 'Select →',
+      primary: false,
+    },
+    {
+      id: 'r-3',
+      title: 'Recipe - Auto Missed Call Text-Back',
+      description: 'If you miss a call from a lead, reply to them automatically via SMS and notify team members.',
+      cta: 'Select →',
+      primary: false,
+    },
+    {
+      id: 'r-4',
+      title: 'Recipe - Appointment Booking Intent',
+      description: 'Detect intent on customer message reply to send booking link or create manual follow-up task.',
+      cta: 'Select →',
+      primary: false,
+    },
+    {
+      id: 'r-5',
+      title: 'Recipe - Review Request Automation',
+      description: 'Send automated review request after appointment is marked completed in CRM.',
+      cta: 'Select →',
+      primary: false,
+    },
+    {
+      id: 'r-6',
+      title: 'Recipe - Quote Follow-Up Sequence',
+      description: 'Drip follow-up messages over 7 days after sending an estimate or quote.',
+      cta: 'Select →',
+      primary: false,
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Zap className="w-5 h-5 text-sky-600" /> Automations & Workflows
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Generic trigger → conditions → actions engine architecture shell.
-          </p>
+    <div className="space-y-4">
+      {/* Top Header & Tabs */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2">
+            <Zap className="w-5 h-5 text-sky-600" />
+            <h1 className="text-base font-bold text-slate-900">Automation Workspace</h1>
+          </div>
+
+          <div className="flex items-center gap-1 border-l border-slate-200 pl-4 text-xs font-semibold">
+            <button
+              onClick={() => setActiveTab('workflows')}
+              className={`px-3 py-1 rounded transition-colors ${
+                activeTab === 'workflows' ? 'bg-sky-50 text-sky-700 font-bold border border-sky-200' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Workflows (0)
+            </button>
+            <button
+              onClick={() => setActiveTab('recipes')}
+              className={`px-3 py-1 rounded transition-colors ${
+                activeTab === 'recipes' ? 'bg-sky-50 text-sky-700 font-bold border border-sky-200' : 'text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Templates / Recipes
+            </button>
+          </div>
         </div>
 
-        <Link
-          href="/automations/new"
-          className="flex items-center gap-2 px-3.5 py-2 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded-lg transition-colors shadow-sm"
+        <button
+          onClick={() => setActiveTab('recipes')}
+          className="flex items-center gap-1 px-3 py-1 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded transition-colors shadow-sm"
         >
-          <Plus className="w-4 h-4" /> New Workflow
-        </Link>
+          <Plus className="w-3.5 h-3.5" /> Create Workflow
+        </button>
       </div>
 
-      {/* Workflows Table */}
-      <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm bg-white">
-        <table className="w-full text-left text-xs">
-          <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold text-[10px] tracking-wider">
-            <tr>
-              <th className="px-4 py-3">Workflow Name</th>
-              <th className="px-4 py-3">Trigger</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Executions</th>
-              <th className="px-4 py-3">Last Run</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200">
-            {workflows.map((wf) => (
-              <tr key={wf.id} className="hover:bg-slate-50 transition-colors">
-                <td className="px-4 py-3">
-                  <div className="font-bold text-slate-900">{wf.name}</div>
-                  <div className="text-[11px] text-slate-500">{wf.description}</div>
-                </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono bg-sky-50 text-sky-700 border border-sky-200 font-semibold">
-                    <Zap className="w-3 h-3 text-sky-500" /> {wf.trigger}
+      {/* Templates / Recipes Grid */}
+      {activeTab === 'recipes' && (
+        <div className="space-y-3">
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <h2 className="text-lg font-bold text-slate-900 mb-1">Pick a template or start from scratch.</h2>
+            <p className="text-xs text-slate-500">
+              Select an industry automation recipe below to launch a workflow sequence for your business.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {recipes.map((r) => (
+              <div
+                key={r.id}
+                className={`bg-white border rounded-xl p-5 flex flex-col justify-between shadow-sm transition-all hover:border-sky-300 ${
+                  r.primary ? 'border-sky-300 ring-1 ring-sky-100' : 'border-slate-200'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="font-bold text-sm text-slate-900">{r.title}</div>
+                  <p className="text-xs text-slate-600 leading-relaxed">{r.description}</p>
+                </div>
+
+                <div className="pt-4 flex justify-end">
+                  <span className="text-xs font-bold text-sky-600 hover:text-sky-700 cursor-pointer flex items-center gap-1">
+                    {r.cta}
                   </span>
-                </td>
-                <td className="px-4 py-3">
-                  <button
-                    onClick={() => toggleWorkflow(wf.id)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold transition-colors ${
-                      wf.enabled
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                        : 'bg-slate-100 text-slate-500 border border-slate-200 hover:bg-slate-200'
-                    }`}
-                  >
-                    {wf.enabled ? (
-                      <>
-                        <Play className="w-3 h-3 fill-emerald-600 text-emerald-600" /> Active
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="w-3 h-3 text-slate-400" /> Disabled
-                      </>
-                    )}
-                  </button>
-                </td>
-                <td className="px-4 py-3 font-mono text-slate-700 font-semibold">{wf.executions}</td>
-                <td className="px-4 py-3 font-mono text-slate-500 text-[10px]">{wf.lastRun}</td>
-                <td className="px-4 py-3 text-right">
-                  <button
-                    onClick={() => alert(`Viewing workflow configuration for ${wf.name}`)}
-                    className="inline-flex items-center gap-1 text-sky-600 hover:text-sky-700 font-semibold hover:underline"
-                  >
-                    <Eye className="w-3.5 h-3.5" /> View
-                  </button>
-                </td>
-              </tr>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </div>
+      )}
+
+      {/* Workflows Tab */}
+      {activeTab === 'workflows' && (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm p-8 text-center space-y-3">
+          <Layers className="w-8 h-8 text-sky-600 mx-auto" />
+          <h2 className="text-base font-bold text-slate-900">No Workflows Configured Yet</h2>
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            Get started by selecting a pre-built automation recipe from the Templates tab.
+          </p>
+          <button
+            onClick={() => setActiveTab('recipes')}
+            className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs rounded shadow-sm inline-flex items-center gap-1"
+          >
+            Browse Recipes →
+          </button>
+        </div>
+      )}
     </div>
   );
 }

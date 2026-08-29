@@ -7,25 +7,29 @@ import { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   Users,
-  KanbanSquare,
-  Calendar,
   MessageSquare,
-  Zap,
+  Calendar,
+  KanbanSquare,
   CreditCard,
-  FileSpreadsheet,
+  Zap,
+  Globe,
+  Star,
+  BarChart3,
   Settings,
   Sparkles,
-  Building2,
-  LogOut,
   ChevronDown,
-  Lock,
-  CheckCircle2,
+  LogOut,
+  ShieldAlert,
+  ArrowLeft,
+  Building2,
 } from 'lucide-react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { data: session, status } = useSession();
   const router = useRouter();
   const pathname = usePathname();
+
+  const isPlatformAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
 
   const [activeTenantId, setActiveTenantId] = useState<string>('');
   const [tenantFeatures, setTenantFeatures] = useState<Record<string, boolean>>({});
@@ -40,16 +44,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const tenants = user?.tenants || [];
   const isMasterAdmin = user?.globalRole === 'MASTER_ADMIN';
 
-  // Set default active tenant
+  // Resolve active tenant:
+  // Only set default tenant if NOT on platform admin route (/admin) and activeTenantId is empty
   useEffect(() => {
-    if (tenants.length > 0 && !activeTenantId) {
+    if (!isPlatformAdminRoute && tenants.length > 0 && !activeTenantId) {
       setActiveTenantId(tenants[0].tenantId);
     }
-  }, [tenants, activeTenantId]);
+  }, [tenants, activeTenantId, isPlatformAdminRoute]);
 
   // Fetch tenant features when active tenant changes
   useEffect(() => {
-    if (!activeTenantId) return;
+    if (!activeTenantId || isPlatformAdminRoute) return;
 
     fetch(`/api/tenants/${activeTenantId}/features`)
       .then((res) => res.json())
@@ -63,11 +68,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         }
       })
       .catch((err) => console.error('Failed to load tenant features:', err));
-  }, [activeTenantId]);
+  }, [activeTenantId, isPlatformAdminRoute]);
 
   if (status === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-900 text-white">
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white">
         <div className="flex items-center gap-3">
           <Sparkles className="w-6 h-6 text-sky-400 animate-spin" />
           <span className="text-sm font-medium">Loading Book Moar CRM...</span>
@@ -80,120 +85,224 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const currentTenant = tenants.find((t: any) => t.tenantId === activeTenantId) || tenants[0];
 
-  const navItems = [
+  const coreNavItems = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, requiredFeature: null },
     { name: 'Contacts', href: '/contacts', icon: Users, requiredFeature: null },
-    { name: 'Pipeline', href: '/pipeline', icon: KanbanSquare, requiredFeature: 'pipeline' },
-    { name: 'Calendar', href: '/calendar', icon: Calendar, requiredFeature: 'calendar' },
     { name: 'Conversations', href: '/conversations', icon: MessageSquare, requiredFeature: 'sms' },
-    { name: 'Automations', href: '/automations', icon: Zap, requiredFeature: null },
+    { name: 'Calendar', href: '/calendar', icon: Calendar, requiredFeature: 'calendar' },
+    { name: 'Opportunities', href: '/pipeline', icon: KanbanSquare, requiredFeature: 'pipeline' },
     { name: 'Payments', href: '/payments', icon: CreditCard, requiredFeature: 'payments' },
-    { name: 'Forms', href: '/forms', icon: FileSpreadsheet, requiredFeature: 'forms' },
-    { name: 'Settings & Features', href: '/settings/features', icon: Settings, requiredFeature: null },
+  ];
+
+  const marketingNavItems = [
+    { name: 'Automation', href: '/automations', icon: Zap, requiredFeature: null },
+    { name: 'Sites / Forms', href: '/forms', icon: Globe, requiredFeature: 'forms' },
+    { name: 'Reputation', href: '/reputation', icon: Star, requiredFeature: 'review_requests' },
+  ];
+
+  const insightsNavItems = [
+    { name: 'Reporting', href: '/reporting', icon: BarChart3, requiredFeature: null },
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Top Header */}
-      <header className="bg-slate-900 border-b border-slate-800 text-white sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-6">
-            <Link href="/dashboard" className="flex items-center gap-2 font-bold text-xl text-sky-400">
-              <Sparkles className="w-6 h-6" />
-              <span>BOOK MOAR</span>
-            </Link>
-
-            {/* Tenant Switcher */}
-            {tenants.length > 0 && (
-              <div className="relative">
-                <select
-                  value={activeTenantId}
-                  onChange={(e) => setActiveTenantId(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 text-xs text-slate-200 font-medium py-1.5 pl-3 pr-8 rounded-lg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-500"
-                >
-                  {tenants.map((t: any) => (
-                    <option key={t.tenantId} value={t.tenantId}>
-                      {t.tenantName} ({t.role})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2.5 pointer-events-none" />
-              </div>
-            )}
-
-            {isMasterAdmin && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-400">
-                <Sparkles className="w-3 h-3" /> Master Admin
-              </span>
-            )}
+    <div className="h-screen w-screen flex flex-col bg-slate-100 overflow-hidden">
+      {/* Master Admin Alert Banner (Only when viewing tenant workspace) */}
+      {isMasterAdmin && !isPlatformAdminRoute && (
+        <div className="bg-amber-500 text-slate-950 px-4 py-1.5 text-xs font-bold flex items-center justify-between border-b border-amber-600 shadow-sm z-50">
+          <div className="flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-slate-950" />
+            <span>PLATFORM ADMIN VIEWING TENANT: <strong>{currentTenant?.tenantName || 'Tenant Workspace'}</strong></span>
           </div>
-
-          <div className="flex items-center gap-4">
-            <div className="text-right hidden sm:block">
-              <div className="text-xs font-semibold text-white">{user?.name}</div>
-              <div className="text-[10px] text-slate-400">{user?.email}</div>
-            </div>
-            <button
-              onClick={() => signOut({ callbackUrl: '/login' })}
-              className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors"
-              title="Sign Out"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
+          <Link
+            href="/admin"
+            className="flex items-center gap-1 bg-slate-900 text-amber-400 hover:bg-slate-800 px-2.5 py-0.5 rounded transition-colors text-[11px] font-bold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to Book Moar Admin
+          </Link>
         </div>
-      </header>
+      )}
 
-      {/* Main Body */}
-      <div className="flex-1 flex max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 gap-6">
-        {/* Sidebar */}
-        <aside className="w-64 flex-shrink-0">
-          <nav className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm space-y-1">
-            <div className="px-3 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-              {currentTenant ? currentTenant.tenantName : 'Business Workspace'}
+      {/* Main Workspace Split Layout */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Compact Left Navigation Rail */}
+        <aside className="w-56 bg-slate-950 text-slate-300 flex flex-col justify-between border-r border-slate-800 flex-shrink-0">
+          <div>
+            {/* Logo */}
+            <div className="p-3.5 border-b border-slate-800 flex items-center justify-between">
+              <Link href={isMasterAdmin ? '/admin' : '/dashboard'} className="flex items-center gap-2 font-bold text-base text-sky-400 tracking-wide">
+                <Sparkles className="w-5 h-5 text-sky-400" />
+                <span>BOOK MOAR</span>
+              </Link>
+
+              {isMasterAdmin && (
+                <span className="text-amber-400 text-[10px] font-mono font-bold bg-amber-500/10 border border-amber-500/30 px-1.5 py-0.5 rounded">
+                  ADMIN
+                </span>
+              )}
             </div>
 
-            {navItems.map((item) => {
-              const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
-              const featureKey = item.requiredFeature;
-              const isEnabled = featureKey ? tenantFeatures[featureKey] ?? false : true;
+            {/* SIDEBAR RENDER LOGIC */}
+            {isPlatformAdminRoute ? (
+              /* PLATFORM ADMIN SIDEBAR (When at /admin) */
+              <div className="p-2 space-y-4">
+                <div className="space-y-1">
+                  <div className="px-2 text-[9px] font-bold text-slate-500 uppercase tracking-wider">Platform Administration</div>
+                  <Link
+                    href="/admin"
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-semibold bg-sky-600/20 text-sky-400 border-l-2 border-sky-400 pl-2"
+                  >
+                    <Building2 className="w-4 h-4 text-sky-400" />
+                    <span>Client Directory</span>
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              /* TENANT CRM SIDEBAR (When inside tenant CRM workspace) */
+              <>
+                {/* Active Tenant Dropdown Switcher */}
+                {tenants.length > 0 && (
+                  <div className="p-3 border-b border-slate-800">
+                    <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-500 mb-1">Active Business</label>
+                    <div className="relative">
+                      <select
+                        value={activeTenantId}
+                        onChange={(e) => setActiveTenantId(e.target.value)}
+                        className="w-full bg-slate-900 border border-slate-800 text-xs text-slate-200 font-medium py-1.5 pl-2.5 pr-7 rounded-md appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-sky-500"
+                      >
+                        {tenants.map((t: any) => (
+                          <option key={t.tenantId} value={t.tenantId}>
+                            {t.tenantName}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-2 pointer-events-none" />
+                    </div>
+                  </div>
+                )}
 
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors ${
-                    isActive
-                      ? 'bg-sky-50 text-sky-700 font-semibold border-l-4 border-sky-600 pl-2.5'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <item.icon className={`w-4 h-4 ${isActive ? 'text-sky-600' : 'text-slate-400'}`} />
-                    <span>{item.name}</span>
+                {/* Tenant CRM Navigation Groups */}
+                <div className="p-2 space-y-4 overflow-y-auto max-h-[calc(100vh-180px)]">
+                  {/* CORE WORKSPACE */}
+                  <div className="space-y-1">
+                    <div className="px-2 text-[9px] font-bold text-slate-500 uppercase tracking-wider">Core Workspace</div>
+                    {coreNavItems.map((item) => {
+                      const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
+                      const featureKey = item.requiredFeature;
+                      const isEnabled = featureKey ? tenantFeatures[featureKey] ?? false : true;
+
+                      if (!isEnabled) return null;
+
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/20 text-sky-400 font-semibold border-l-2 border-sky-400 pl-2'
+                              : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <item.icon className={`w-4 h-4 ${isActive ? 'text-sky-400' : 'text-slate-500'}`} />
+                            <span>{item.name}</span>
+                          </div>
+                        </Link>
+                      );
+                    })}
                   </div>
 
-                  {featureKey && (
-                    <span
-                      className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-semibold ${
-                        isEnabled
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-slate-100 text-slate-400 border border-slate-200'
-                      }`}
-                      title={isEnabled ? 'Feature Enabled' : 'Feature Disabled in Settings'}
-                    >
-                      {isEnabled ? 'ON' : 'OFF'}
-                    </span>
-                  )}
-                </Link>
-              );
-            })}
-          </nav>
+                  {/* MARKETING & INTEGRATIONS */}
+                  <div className="space-y-1">
+                    <div className="px-2 text-[9px] font-bold text-slate-500 uppercase tracking-wider">Marketing & Sites</div>
+                    {marketingNavItems.map((item) => {
+                      const isActive = pathname === item.href || pathname.startsWith(item.href);
+                      const featureKey = item.requiredFeature;
+                      const isEnabled = featureKey ? tenantFeatures[featureKey] ?? false : true;
+
+                      if (!isEnabled) return null;
+
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/20 text-sky-400 font-semibold border-l-2 border-sky-400 pl-2'
+                              : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <item.icon className={`w-4 h-4 ${isActive ? 'text-sky-400' : 'text-slate-500'}`} />
+                            <span>{item.name}</span>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+
+                  {/* INSIGHTS */}
+                  <div className="space-y-1">
+                    <div className="px-2 text-[9px] font-bold text-slate-500 uppercase tracking-wider">Insights</div>
+                    {insightsNavItems.map((item) => {
+                      const isActive = pathname === item.href || pathname.startsWith(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          className={`flex items-center justify-between px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                            isActive
+                              ? 'bg-sky-600/20 text-sky-400 font-semibold border-l-2 border-sky-400 pl-2'
+                              : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <item.icon className={`w-4 h-4 ${isActive ? 'text-sky-400' : 'text-slate-500'}`} />
+                            <span>{item.name}</span>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Bottom Settings & User Footer */}
+          <div className="p-3 border-t border-slate-800 space-y-2">
+            {!isPlatformAdminRoute && (
+              <Link
+                href="/settings/features"
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                  pathname.startsWith('/settings')
+                    ? 'bg-sky-600/20 text-sky-400 font-semibold'
+                    : 'text-slate-400 hover:bg-slate-900 hover:text-slate-200'
+                }`}
+              >
+                <Settings className="w-4 h-4 text-slate-500" />
+                <span>Settings & Features</span>
+              </Link>
+            )}
+
+            <div className="pt-2 border-t border-slate-900 flex items-center justify-between">
+              <div className="truncate pr-2">
+                <div className="text-[11px] font-bold text-slate-200 truncate">{user?.name}</div>
+                <div className="text-[9px] text-slate-500 font-mono truncate">{user?.email}</div>
+              </div>
+              <button
+                onClick={() => signOut({ callbackUrl: '/login' })}
+                className="p-1.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         </aside>
 
-        {/* Content Area */}
-        <main className="flex-1 bg-white border border-slate-200 rounded-xl p-6 shadow-sm min-h-[600px]">
-          {children}
+        {/* Dense Main Workspace Container */}
+        <main className="flex-1 overflow-hidden flex flex-col bg-slate-100">
+          <div className="flex-1 overflow-y-auto p-4">{children}</div>
         </main>
       </div>
     </div>

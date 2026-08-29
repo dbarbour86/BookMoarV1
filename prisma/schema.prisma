@@ -17,6 +17,33 @@ enum TenantRole {
   MEMBER
 }
 
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+enum CustomFieldEntityType {
+  CONTACT
+  OPPORTUNITY
+}
+
+enum CustomFieldType {
+  TEXT
+  TEXTAREA
+  NUMBER
+  BOOLEAN
+  DATE
+  SELECT
+  MULTISELECT
+}
+
+enum TaskStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
 enum WorkflowStepType {
   ACTION
   CONDITION
@@ -59,15 +86,17 @@ model User {
   globalRole    GlobalRole   @default(USER)
   tenantUsers   TenantUser[]
   activities    Activity[]
+  assignedTasks Task[]       @relation("AssignedTasks")
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 }
 
 // 2. Tenant Core
 model Tenant {
-  id                   String                @id @default(uuid())
+  id                   String                  @id @default(uuid())
   name                 String
-  slug                 String                @unique
+  slug                 String                  @unique
+  status               TenantStatus            @default(ACTIVE)
   tenantUsers          TenantUser[]
   tenantSites          TenantSite[]
   features             TenantFeature[]
@@ -79,12 +108,15 @@ model Tenant {
   appointments         Appointment[]
   tenantPaymentMethods TenantPaymentMethod[]
   payments             Payment[]
+  customFieldDefs      CustomFieldDefinition[]
+  customFieldValues    CustomFieldValue[]
+  tasks                Task[]
   workflows            Workflow[]
   workflowTriggers     WorkflowTrigger[]
   workflowSteps        WorkflowStep[]
   workflowExecutions   WorkflowExecution[]
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
 }
 
 // 3. Client Website / Public API Integration
@@ -135,27 +167,31 @@ model TenantFeature {
   @@index([tenantId])
 }
 
-// 6. CRM Contacts
+// 6. CRM Contacts (Soft Archiving)
 model Contact {
-  id            String        @id @default(uuid())
+  id            String             @id @default(uuid())
   tenantId      String
   firstName     String
   lastName      String?
   email         String?
   phone         String?
-  source        String?       @default("manual")
-  tags          Json          @default("[]")
-  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  source        String?            @default("manual")
+  tags          Json               @default("[]")
+  archivedAt    DateTime?
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   opportunities Opportunity[]
   activities    Activity[]
   appointments  Appointment[]
   payments      Payment[]
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  tasks         Task[]
+  customValues  CustomFieldValue[] @relation("ContactCustomValues")
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
 
   @@index([tenantId])
   @@index([tenantId, email])
   @@index([tenantId, phone])
+  @@index([tenantId, archivedAt])
 }
 
 // 7. Pipeline & Stages
@@ -188,27 +224,30 @@ model PipelineStage {
   @@index([tenantId, pipelineId])
 }
 
-// 8. Opportunity (Monetary Value using Prisma Decimal)
+// 8. Opportunity (Lost Reason & Stage Safeguard)
 model Opportunity {
-  id           String        @id @default(uuid())
+  id           String             @id @default(uuid())
   tenantId     String
   title        String
-  value        Decimal       @default(0.00) @db.Decimal(12, 2)
-  currency     String        @default("USD")
-  status       String        @default("OPEN")
+  value        Decimal            @default(0.00) @db.Decimal(12, 2)
+  currency     String             @default("USD")
+  status       String             @default("OPEN") // OPEN, WON, LOST
+  lostReason   String?            @db.Text
   source       String?
   contactId    String?
   pipelineId   String
   stageId      String
-  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  pipeline     Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
-  stage        PipelineStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact      Contact?           @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  pipeline     Pipeline           @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  stage        PipelineStage      @relation(fields: [stageId], references: [id], onDelete: Restrict)
   activities   Activity[]
   appointments Appointment[]
   payments     Payment[]
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  tasks        Task[]
+  customValues CustomFieldValue[] @relation("OpportunityCustomValues")
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 
   @@index([tenantId])
   @@index([tenantId, contactId])
@@ -239,7 +278,74 @@ model Activity {
   @@index([tenantId, opportunityId])
 }
 
-// 10. Minimal Appointment Foundation
+// 10. Custom Field Definitions (Tenant-Configurable Schema)
+model CustomFieldDefinition {
+  id         String                @id @default(uuid())
+  tenantId   String
+  entityType CustomFieldEntityType
+  key        String
+  label      String
+  fieldType  CustomFieldType
+  required   Boolean               @default(false)
+  options    Json                  @default("[]")
+  position   Int                   @default(0)
+  enabled    Boolean               @default(true)
+  tenant     Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  values     CustomFieldValue[]
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+
+  @@unique([tenantId, entityType, key])
+  @@index([tenantId, entityType])
+}
+
+// 11. Custom Field Values
+model CustomFieldValue {
+  id            String                @id @default(uuid())
+  tenantId      String
+  definitionId  String
+  entityType    CustomFieldEntityType
+  entityId      String
+  contactId     String?
+  opportunityId String?
+  value         Json                  @default("{}")
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  definition    CustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+  contact       Contact?              @relation("ContactCustomValues", fields: [contactId], references: [id], onDelete: Cascade)
+  opportunity   Opportunity?          @relation("OpportunityCustomValues", fields: [opportunityId], references: [id], onDelete: Cascade)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@unique([definitionId, entityId])
+  @@index([tenantId, entityType, entityId])
+}
+
+// 12. Human Follow-Up Tasks
+model Task {
+  id             String       @id @default(uuid())
+  tenantId       String
+  contactId      String?
+  opportunityId  String?
+  assignedUserId String?
+  title          String
+  description    String?      @db.Text
+  dueAt          DateTime?
+  status         TaskStatus   @default(OPEN)
+  completedAt    DateTime?
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact        Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity    Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  assignedUser   User?        @relation("AssignedTasks", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, opportunityId])
+  @@index([tenantId, status])
+}
+
+// 13. Minimal Appointment Foundation
 model Appointment {
   id            String            @id @default(uuid())
   tenantId      String
@@ -265,7 +371,7 @@ model Appointment {
   @@index([tenantId, status])
 }
 
-// 11. Tenant Payment Methods (Non-sensitive config only)
+// 14. Tenant Payment Methods (Non-sensitive config only)
 model TenantPaymentMethod {
   id           String   @id @default(uuid())
   tenantId     String
@@ -281,7 +387,7 @@ model TenantPaymentMethod {
   @@index([tenantId])
 }
 
-// 12. Payments (Decimal Precision)
+// 15. Payments (Decimal Precision)
 model Payment {
   id                String        @id @default(uuid())
   tenantId          String
@@ -312,7 +418,7 @@ model Payment {
   @@index([tenantId, createdAt])
 }
 
-// 13. Generic Workflow Engine Models
+// 16. Generic Workflow Engine Models
 model Workflow {
   id          String              @id @default(uuid())
   tenantId    String

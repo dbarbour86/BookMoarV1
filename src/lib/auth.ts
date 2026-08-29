@@ -53,6 +53,7 @@ export const authOptions: NextAuthOptions = {
             tenantId: tu.tenantId,
             tenantName: tu.tenant.name,
             tenantSlug: tu.tenant.slug,
+            tenantStatus: tu.tenant.status,
             role: tu.role,
           })),
         };
@@ -106,9 +107,24 @@ export async function isAuthorizedForTenant(tenantId: string): Promise<boolean> 
   const session = await getAuthSession();
   if (!session?.user) return false;
 
-  // Master Admin can access all tenants
-  if ((session.user as any).globalRole === GlobalRole.MASTER_ADMIN) {
+  const isMaster = (session.user as any).globalRole === GlobalRole.MASTER_ADMIN;
+
+  // Check tenant status in database
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: { status: true },
+  });
+
+  if (!tenant) return false;
+
+  // MASTER_ADMIN can access all tenants regardless of status (for administrative/support purposes)
+  if (isMaster) {
     return true;
+  }
+
+  // SUSPENDED or CANCELLED tenant access is rejected for normal tenant users
+  if (tenant.status !== 'ACTIVE') {
+    return false;
   }
 
   // Check if user belongs to this tenant

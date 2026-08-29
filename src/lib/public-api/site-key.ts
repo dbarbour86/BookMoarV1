@@ -11,6 +11,7 @@ export interface ResolvedTenantSite {
 /**
  * Resolves a Public Site Key (e.g., NEXT_PUBLIC_BOOKMOAR_SITE_KEY) to its Tenant & Site identity.
  * NEVER trusts client-supplied tenantId as proof of tenant identity.
+ * Enforces TenantStatus: SUSPENDED or CANCELLED tenants are rejected.
  */
 export async function resolvePublicSiteKey(publicKey: string, requestOrigin?: string | null): Promise<ResolvedTenantSite | null> {
   if (!publicKey || typeof publicKey !== 'string') {
@@ -23,6 +24,12 @@ export async function resolvePublicSiteKey(publicKey: string, requestOrigin?: st
   });
 
   if (!site) {
+    return null;
+  }
+
+  // TENANT STATUS SAFEGUARD: Reject public site requests for SUSPENDED or CANCELLED tenants
+  if (site.tenant.status !== 'ACTIVE') {
+    console.warn(`[PublicAPI] Rejected site key resolution for tenant "${site.tenant.name}" (${site.tenant.id}) because status is "${site.tenant.status}"`);
     return null;
   }
 
