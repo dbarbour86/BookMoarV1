@@ -1,0 +1,393 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum GlobalRole {
+  MASTER_ADMIN
+  USER
+}
+
+enum TenantRole {
+  ADMIN
+  MEMBER
+}
+
+enum WorkflowStepType {
+  ACTION
+  CONDITION
+  WAIT
+  BRANCH
+}
+
+enum WorkflowExecutionStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum AppointmentStatus {
+  TENTATIVE
+  BOOKED
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum PaymentStatus {
+  PENDING
+  AUTHORIZED
+  PARTIALLY_PAID
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+// 1. Global User Identity
+model User {
+  id            String       @id @default(uuid())
+  email         String       @unique
+  name          String?
+  passwordHash  String?
+  globalRole    GlobalRole   @default(USER)
+  tenantUsers   TenantUser[]
+  activities    Activity[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+// 2. Tenant Core
+model Tenant {
+  id                   String                @id @default(uuid())
+  name                 String
+  slug                 String                @unique
+  tenantUsers          TenantUser[]
+  tenantSites          TenantSite[]
+  features             TenantFeature[]
+  contacts             Contact[]
+  pipelines            Pipeline[]
+  pipelineStages       PipelineStage[]
+  opportunities        Opportunity[]
+  activities           Activity[]
+  appointments         Appointment[]
+  tenantPaymentMethods TenantPaymentMethod[]
+  payments             Payment[]
+  workflows            Workflow[]
+  workflowTriggers     WorkflowTrigger[]
+  workflowSteps        WorkflowStep[]
+  workflowExecutions   WorkflowExecution[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+}
+
+// 3. Client Website / Public API Integration
+model TenantSite {
+  id             String   @id @default(uuid())
+  tenantId       String
+  name           String
+  domain         String?
+  publicKey      String   @unique
+  enabled        Boolean  @default(true)
+  allowedOrigins Json     @default("[]")
+  metadata       Json     @default("{}")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+// 4. Tenant User Join (Multi-Tenant Authorization)
+model TenantUser {
+  id        String     @id @default(uuid())
+  tenantId  String
+  userId    String
+  role      TenantRole @default(MEMBER)
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+  @@index([tenantId])
+}
+
+// 5. Feature Registry Toggles
+model TenantFeature {
+  id         String   @id @default(uuid())
+  tenantId   String
+  featureKey String
+  enabled    Boolean  @default(false)
+  settings   Json     @default("{}")
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, featureKey])
+  @@index([tenantId])
+}
+
+// 6. CRM Contacts
+model Contact {
+  id            String        @id @default(uuid())
+  tenantId      String
+  firstName     String
+  lastName      String?
+  email         String?
+  phone         String?
+  source        String?       @default("manual")
+  tags          Json          @default("[]")
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  opportunities Opportunity[]
+  activities    Activity[]
+  appointments  Appointment[]
+  payments      Payment[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, email])
+  @@index([tenantId, phone])
+}
+
+// 7. Pipeline & Stages
+model Pipeline {
+  id            String          @id @default(uuid())
+  tenantId      String
+  name          String
+  isDefault     Boolean         @default(false)
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stages        PipelineStage[]
+  opportunities Opportunity[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([tenantId])
+}
+
+model PipelineStage {
+  id            String        @id @default(uuid())
+  tenantId      String
+  pipelineId    String
+  name          String
+  position      Int
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  pipeline      Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  opportunities Opportunity[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([tenantId, pipelineId])
+}
+
+// 8. Opportunity (Monetary Value using Prisma Decimal)
+model Opportunity {
+  id           String        @id @default(uuid())
+  tenantId     String
+  title        String
+  value        Decimal       @default(0.00) @db.Decimal(12, 2)
+  currency     String        @default("USD")
+  status       String        @default("OPEN")
+  source       String?
+  contactId    String?
+  pipelineId   String
+  stageId      String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact      Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  pipeline     Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  stage        PipelineStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  activities   Activity[]
+  appointments Appointment[]
+  payments     Payment[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, pipelineId])
+  @@index([tenantId, stageId])
+}
+
+// 9. Activity Log
+model Activity {
+  id            String       @id @default(uuid())
+  tenantId      String
+  type          String
+  title         String
+  description   String?      @db.Text
+  contactId     String?
+  opportunityId String?
+  userId        String?
+  metadata      Json         @default("{}")
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact       Contact?     @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, opportunityId])
+}
+
+// 10. Minimal Appointment Foundation
+model Appointment {
+  id            String            @id @default(uuid())
+  tenantId      String
+  contactId     String?
+  opportunityId String?
+  title         String
+  status        AppointmentStatus @default(BOOKED)
+  startAt       DateTime
+  endAt         DateTime
+  timezone      String            @default("UTC")
+  notes         String?           @db.Text
+  metadata      Json              @default("{}")
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact       Contact?          @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity   Opportunity?      @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  payments      Payment[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, startAt])
+  @@index([tenantId, status])
+}
+
+// 11. Tenant Payment Methods (Non-sensitive config only)
+model TenantPaymentMethod {
+  id           String   @id @default(uuid())
+  tenantId     String
+  providerType String
+  displayName  String
+  enabled      Boolean  @default(false)
+  settings     Json     @default("{}")
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([tenantId, providerType])
+  @@index([tenantId])
+}
+
+// 12. Payments (Decimal Precision)
+model Payment {
+  id                String        @id @default(uuid())
+  tenantId          String
+  contactId         String?
+  opportunityId     String?
+  appointmentId     String?
+  amount            Decimal       @db.Decimal(12, 2)
+  currency          String        @default("USD")
+  status            PaymentStatus @default(PENDING)
+  paymentMethod     String
+  provider          String
+  providerReference String?
+  description       String?
+  metadata          Json          @default("{}")
+  paidAt            DateTime?
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contact           Contact?      @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  opportunity       Opportunity?  @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  appointment       Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, opportunityId])
+  @@index([tenantId, appointmentId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+}
+
+// 13. Generic Workflow Engine Models
+model Workflow {
+  id          String              @id @default(uuid())
+  tenantId    String
+  name        String
+  description String?
+  enabled     Boolean             @default(true)
+  triggerType String
+  version     Int                 @default(1)
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  triggers    WorkflowTrigger[]
+  steps       WorkflowStep[]
+  executions  WorkflowExecution[]
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([tenantId])
+}
+
+model WorkflowTrigger {
+  id          String   @id @default(uuid())
+  tenantId    String
+  workflowId  String
+  triggerType String
+  config      Json     @default("{}")
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflow    Workflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId, workflowId])
+}
+
+model WorkflowStep {
+  id         String           @id @default(uuid())
+  tenantId   String
+  workflowId String
+  stepType   WorkflowStepType
+  position   Int
+  parentId   String?
+  config     Json             @default("{}")
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflow   Workflow         @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([tenantId, workflowId])
+}
+
+model WorkflowExecution {
+  id          String                  @id @default(uuid())
+  tenantId    String
+  workflowId  String
+  status      WorkflowExecutionStatus @default(PENDING)
+  context     Json                    @default("{}")
+  startedAt   DateTime                @default(now())
+  completedAt DateTime?
+  tenant      Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflow    Workflow                @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  steps       WorkflowExecutionStep[]
+
+  @@index([tenantId, workflowId])
+  @@index([tenantId, status])
+}
+
+model WorkflowExecutionStep {
+  id          String            @id @default(uuid())
+  tenantId    String
+  executionId String
+  stepId      String
+  status      String
+  input       Json              @default("{}")
+  output      Json              @default("{}")
+  error       String?
+  executedAt  DateTime          @default(now())
+  execution   WorkflowExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, executionId])
+}
